@@ -128,9 +128,6 @@ export async function bookAppointment(formData) {
       throw new Error("This time slot is already booked");
     }
 
-    // Create a new Vonage Video API session
-    const sessionId = await createVideoSession();
-
     // Keep the appointment and both credit balances in sync if any write fails.
     const appointment = await db.$transaction(async (tx) => {
       const patientCreditUpdate = await tx.user.updateMany({
@@ -174,7 +171,6 @@ export async function bookAppointment(formData) {
           endTime,
           patientDescription,
           status: "SCHEDULED",
-          videoSessionId: sessionId,
         },
       });
     });
@@ -274,6 +270,35 @@ export async function generateVideoToken(formData) {
       throw new Error(
         "The call will be available 30 minutes before the scheduled time"
       );
+    }
+
+    // Create the video session only when someone is ready to join the call.
+    if (!appointment.videoSessionId) {
+      const sessionId = await createVideoSession();
+      const sessionUpdate = await db.appointment.updateMany({
+        where: {
+          id: appointmentId,
+          videoSessionId: null,
+        },
+        data: {
+          videoSessionId: sessionId,
+        },
+      });
+
+      if (sessionUpdate.count === 1) {
+        appointment.videoSessionId = sessionId;
+      } else {
+        const latestAppointment = await db.appointment.findUnique({
+          where: { id: appointmentId },
+          select: { videoSessionId: true },
+        });
+
+        if (!latestAppointment?.videoSessionId) {
+          throw new Error("Failed to prepare the video session");
+        }
+
+        appointment.videoSessionId = latestAppointment.videoSessionId;
+      }
     }
 
     // Generate a token for the video session

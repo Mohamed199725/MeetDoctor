@@ -28,10 +28,12 @@ import { format } from "date-fns";
 import { requestPayout } from "@/actions/payout";
 import useFetch from "@/hooks/use-fetch";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 
 export function DoctorEarnings({ earnings, payouts = [] }) {
   const [showPayoutDialog, setShowPayoutDialog] = useState(false);
   const [paypalEmail, setPaypalEmail] = useState("");
+  const router = useRouter();
 
   const {
     thisMonthEarnings = 0,
@@ -47,6 +49,9 @@ export function DoctorEarnings({ earnings, payouts = [] }) {
   // Check if there's any pending payout
   const pendingPayout = payouts.find(
     (payout) => payout.status === "PROCESSING"
+  );
+  const latestProcessedPayout = payouts.find(
+    (payout) => payout.status === "PROCESSED"
   );
 
   const handlePayoutRequest = async (e) => {
@@ -172,6 +177,13 @@ export function DoctorEarnings({ earnings, payouts = [] }) {
                 >
                   PROCESSING
                 </Badge>
+              ) : latestProcessedPayout ? (
+                <Badge
+                  variant="outline"
+                  className="bg-emerald-900/20 border-emerald-900/30 text-emerald-400"
+                >
+                  APPROVED
+                </Badge>
               ) : (
                 <Badge
                   variant="outline"
@@ -213,6 +225,40 @@ export function DoctorEarnings({ earnings, payouts = [] }) {
                   </AlertDescription>
                 </Alert>
               </div>
+            ) : latestProcessedPayout ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+                  <div>
+                    <p className="text-muted-foreground">Available Credits</p>
+                    <p className="text-white font-medium">{availableCredits}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Payout Amount</p>
+                    <p className="text-white font-medium">
+                      ${availablePayout.toFixed(2)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Platform Fee</p>
+                    <p className="text-white font-medium">
+                      ${platformFee.toFixed(2)}
+                    </p>
+                  </div>
+                </div>
+                <Alert>
+                  <AlertDescription className="text-sm">
+                    Your payout request from{" "}
+                    {format(
+                      new Date(
+                        latestProcessedPayout.processedAt ||
+                          latestProcessedPayout.createdAt
+                      ),
+                      "MMM d, yyyy"
+                    )}{" "}
+                    was approved by an admin.
+                  </AlertDescription>
+                </Alert>
+              </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
                 <div>
@@ -242,6 +288,15 @@ export function DoctorEarnings({ earnings, payouts = [] }) {
                 Request Payout for All Credits
               </Button>
             )}
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => router.refresh()}
+              className="w-full border-emerald-900/30"
+            >
+              Refresh payout status
+            </Button>
 
             {availableCredits === 0 && !pendingPayout && (
               <div className="text-center py-4">

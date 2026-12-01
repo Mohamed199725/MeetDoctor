@@ -257,6 +257,7 @@ export async function approvePayout(formData) {
     });
 
     revalidatePath("/admin");
+    revalidatePath("/doctor");
     return { success: true };
   } catch (error) {
     console.error("Failed to approve payout:", error);
