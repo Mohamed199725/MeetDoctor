@@ -205,10 +205,20 @@ export async function bookAppointment(formData) {
  */
 async function createVideoSession() {
   try {
+    assertVideoCredentialsConfigured();
     const session = await vonage.video.createSession({ mediaMode: "routed" });
     return session.sessionId;
   } catch (error) {
     throw new Error("Failed to create video session: " + error.message);
+  }
+}
+
+function assertVideoCredentialsConfigured() {
+  if (
+    !process.env.NEXT_PUBLIC_VONAGE_APPLICATION_ID ||
+    !process.env.VONAGE_PRIVATE_KEY
+  ) {
+    throw new Error("Vonage Video API credentials are not configured");
   }
 }
 
@@ -222,6 +232,8 @@ export async function generateVideoToken(formData) {
   if (!userId) {
     throw new Error("Unauthorized");
   }
+
+  let videoStage = "validating the appointment";
 
   try {
     const user = await db.user.findUnique({
@@ -274,6 +286,7 @@ export async function generateVideoToken(formData) {
 
     // Create the video session only when someone is ready to join the call.
     if (!appointment.videoSessionId) {
+      videoStage = "creating a video session";
       const sessionId = await createVideoSession();
       const sessionUpdate = await db.appointment.updateMany({
         where: {
@@ -303,6 +316,8 @@ export async function generateVideoToken(formData) {
 
     // Generate a token for the video session
     // Token expires 2 hours after the appointment start time
+    videoStage = "generating video access";
+    assertVideoCredentialsConfigured();
     const appointmentEndTime = new Date(appointment.endTime);
     const expirationTime =
       Math.floor(appointmentEndTime.getTime() / 1000) + 60 * 60; // 1 hour after end time
@@ -322,6 +337,7 @@ export async function generateVideoToken(formData) {
     });
 
     // Update the appointment with the token
+    videoStage = "saving video access";
     await db.appointment.update({
       where: {
         id: appointmentId,
@@ -337,7 +353,7 @@ export async function generateVideoToken(formData) {
       token: token,
     };
   } catch (error) {
-    console.error("Failed to generate video token:", error);
+    console.error(`Failed to generate video token while ${videoStage}:`, error);
     const message = error instanceof Error ? error.message : "";
     const safeMessages = [
       "User not found",
@@ -346,12 +362,19 @@ export async function generateVideoToken(formData) {
       "You are not authorized to join this call",
       "This appointment is not currently scheduled",
       "The call will be available 30 minutes before the scheduled time",
+      "Vonage Video API credentials are not configured",
     ];
 
     return {
       success: false,
       error: safeMessages.includes(message)
         ? message
+        : videoStage === "creating a video session"
+        ? "Vonage could not create the video session. Check the server's Vonage project credentials and Video API configuration."
+        : videoStage === "generating video access"
+        ? "Vonage could not generate video access. Check the application ID and private key configuration."
+        : videoStage === "saving video access"
+        ? "Could not save video access. Please try again."
         : "Unable to start the video consultation. Please try again later.",
     };
   }
