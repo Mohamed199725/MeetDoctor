@@ -102,6 +102,8 @@ export async function updateDoctorStatus(formData) {
     });
 
     revalidatePath("/admin");
+    revalidatePath("/doctor");
+    revalidatePath("/doctor/verification");
     return { success: true };
   } catch (error) {
     console.error("Failed to update doctor status:", error);

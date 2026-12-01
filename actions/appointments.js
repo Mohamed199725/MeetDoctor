@@ -3,7 +3,6 @@
 import { db } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
-import { deductCreditsForAppointment } from "@/actions/credits";
 import { Vonage } from "@vonage/server-sdk";
 import { addDays, addMinutes, format, isBefore, endOfDay } from "date-fns";
 import { Auth } from "@vonage/auth";
@@ -41,14 +40,34 @@ export async function bookAppointment(formData) {
 
     // Parse form data
     const doctorId = formData.get("doctorId");
-    const startTime = new Date(formData.get("startTime"));
-    const endTime = new Date(formData.get("endTime"));
-    const patientDescription = formData.get("description") || null;
+    const startTimeValue = formData.get("startTime");
+    const endTimeValue = formData.get("endTime");
+    const descriptionValue = formData.get("description");
 
     // Validate input
-    if (!doctorId || !startTime || !endTime) {
+    if (
+      typeof doctorId !== "string" ||
+      typeof startTimeValue !== "string" ||
+      typeof endTimeValue !== "string"
+    ) {
       throw new Error("Doctor, start time, and end time are required");
     }
+
+    const startTime = new Date(startTimeValue);
+    const endTime = new Date(endTimeValue);
+    if (
+      Number.isNaN(startTime.getTime()) ||
+      Number.isNaN(endTime.getTime()) ||
+      endTime <= startTime
+    ) {
+      throw new Error("A valid appointment time is required");
+    }
+
+    if (descriptionValue !== null && typeof descriptionValue !== "string") {
+      throw new Error("Appointment description must be text");
+    }
+
+    const patientDescription = descriptionValue || null;
 
     // Check if the doctor exists and is verified
     const doctor = await db.user.findUnique({
@@ -112,34 +131,76 @@ export async function bookAppointment(formData) {
     // Create a new Vonage Video API session
     const sessionId = await createVideoSession();
 
-    // Deduct credits from patient and add to doctor
-    const { success, error } = await deductCreditsForAppointment(
-      patient.id,
-      doctor.id
-    );
+    // Keep the appointment and both credit balances in sync if any write fails.
+    const appointment = await db.$transaction(async (tx) => {
+      const patientCreditUpdate = await tx.user.updateMany({
+        where: {
+          id: patient.id,
+          credits: { gte: 2 },
+        },
+        data: {
+          credits: { decrement: 2 },
+        },
+      });
 
-    if (!success) {
-      throw new Error(error || "Failed to deduct credits");
-    }
+      if (patientCreditUpdate.count !== 1) {
+        throw new Error("Insufficient credits to book an appointment");
+      }
 
-    // Create the appointment with the video session ID
-    const appointment = await db.appointment.create({
-      data: {
-        patientId: patient.id,
-        doctorId: doctor.id,
-        startTime,
-        endTime,
-        patientDescription,
-        status: "SCHEDULED",
-        videoSessionId: sessionId, // Store the Vonage session ID
-      },
+      await tx.creditTransaction.create({
+        data: {
+          userId: patient.id,
+          amount: -2,
+          type: "APPOINTMENT_DEDUCTION",
+        },
+      });
+      await tx.creditTransaction.create({
+        data: {
+          userId: doctor.id,
+          amount: 2,
+          type: "APPOINTMENT_DEDUCTION",
+        },
+      });
+      await tx.user.update({
+        where: { id: doctor.id },
+        data: { credits: { increment: 2 } },
+      });
+
+      return tx.appointment.create({
+        data: {
+          patientId: patient.id,
+          doctorId: doctor.id,
+          startTime,
+          endTime,
+          patientDescription,
+          status: "SCHEDULED",
+          videoSessionId: sessionId,
+        },
+      });
     });
 
     revalidatePath("/appointments");
+    revalidatePath("/doctor");
     return { success: true, appointment: appointment };
   } catch (error) {
     console.error("Failed to book appointment:", error);
-    throw new Error("Failed to book appointment:" + error.message);
+    const message = error instanceof Error ? error.message : "";
+    const safeMessages = [
+      "Patient not found",
+      "Doctor, start time, and end time are required",
+      "A valid appointment time is required",
+      "Appointment description must be text",
+      "Doctor not found or not verified",
+      "Insufficient credits to book an appointment",
+      "This time slot is already booked",
+    ];
+
+    return {
+      success: false,
+      error: safeMessages.includes(message)
+        ? message
+        : "Unable to book the appointment right now. Please try again.",
+    };
   }
 }
 

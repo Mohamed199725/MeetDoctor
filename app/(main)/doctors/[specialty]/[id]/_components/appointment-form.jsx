@@ -33,11 +33,11 @@ export function AppointmentForm({ doctorId, slot, onBack, onComplete }) {
 
   // Handle response after booking attempt
   useEffect(() => {
-    if (data) {
-      if (data.success) {
-        toast.success("Appointment booked successfully!");
-        onComplete();
-      }
+    if (data?.success) {
+      toast.success("Appointment booked successfully!");
+      onComplete();
+    } else if (data && !data.success) {
+      toast.error(data.error || "Unable to book the appointment.");
     }
   }, [data]);
 

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { getCurrentUser } from "@/actions/onboarding";
 import { redirect } from "next/navigation";
+import { StatusRefreshButton } from "./status-refresh-button";
 
 // Credits are shown in the header, so this page must not be statically cached
 export const dynamic = "force-dynamic";
@@ -110,6 +111,7 @@ export default async function VerificationPage() {
                 </>
               ) : (
                 <>
+                  <StatusRefreshButton />
                   <Button
                     asChild
                     variant="outline"
