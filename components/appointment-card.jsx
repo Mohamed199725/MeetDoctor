@@ -202,6 +202,7 @@ export function AppointmentCard({
       );
     } else if (tokenData?.error) {
       setAction(null);
+      toast.error(tokenData.error);
     }
   }, [tokenData, appointment.id, router]);
 

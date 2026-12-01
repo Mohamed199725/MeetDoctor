@@ -37,6 +37,7 @@ export function DoctorEarnings({ earnings, payouts = [] }) {
 
   const {
     thisMonthEarnings = 0,
+    thisMonthCompletedAppointments = 0,
     completedAppointments = 0,
     averageEarningsPerMonth = 0,
     availableCredits = 0,
@@ -111,6 +112,9 @@ export function DoctorEarnings({ earnings, payouts = [] }) {
                 <p className="text-3xl font-bold text-white">
                   ${thisMonthEarnings.toFixed(2)}
                 </p>
+                <p className="text-xs text-muted-foreground">
+                  {thisMonthCompletedAppointments} completed consultations
+                </p>
               </div>
               <div className="bg-emerald-900/20 p-3 rounded-full">
                 <TrendingUp className="h-6 w-6 text-emerald-400" />
@@ -142,7 +146,9 @@ export function DoctorEarnings({ earnings, payouts = [] }) {
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground">Avg/Month</p>
+                <p className="text-sm text-muted-foreground">
+                  Year-to-date average / month
+                </p>
                 <p className="text-3xl font-bold text-white">
                   ${averageEarningsPerMonth.toFixed(2)}
                 </p>

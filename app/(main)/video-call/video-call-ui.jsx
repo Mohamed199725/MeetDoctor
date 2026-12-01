@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Loader2,
   Video,
@@ -49,17 +48,14 @@ export default function VideoCall({ sessionId, token }) {
       return;
     }
 
-    console.log({ appId, sessionId, token });
-
     try {
       // Initialize the session
       sessionRef.current = window.OT.initSession(appId, sessionId);
+      const session = sessionRef.current;
 
       // Subscribe to new streams
-      sessionRef.current.on("streamCreated", (event) => {
-        console.log(event, "New stream created");
-
-        sessionRef.current.subscribe(
+      session.on("streamCreated", (event) => {
+        session.subscribe(
           event.stream,
           "subscriber",
           {
@@ -76,15 +72,14 @@ export default function VideoCall({ sessionId, token }) {
       });
 
       // Handle session events
-      sessionRef.current.on("sessionConnected", () => {
+      session.on("sessionConnected", () => {
         setIsConnected(true);
         setIsLoading(false);
 
-        // THIS IS THE FIX - Initialize publisher AFTER session connects
         publisherRef.current = window.OT.initPublisher(
-          "publisher", // This targets the div with id="publisher"
+          "publisher",
           {
-            insertMode: "replace", // Change from "append" to "replace"
+            insertMode: "replace",
             width: "100%",
             height: "100%",
             publishAudio: isAudioEnabled,
@@ -94,35 +89,30 @@ export default function VideoCall({ sessionId, token }) {
             if (error) {
               console.error("Publisher error:", error);
               toast.error("Error initializing your camera and microphone");
-            } else {
-              console.log(
-                "Publisher initialized successfully - you should see your video now"
-              );
+              return;
             }
+
+            session.publish(publisherRef.current, (publishError) => {
+              if (publishError) {
+                console.error("Error publishing stream:", publishError);
+                toast.error("Error publishing your stream");
+              }
+            });
           }
         );
       });
 
       sessionRef.current.on("sessionDisconnected", () => {
         setIsConnected(false);
+        setIsLoading(false);
       });
 
       // Connect to the session
-      sessionRef.current.connect(token, (error) => {
+      session.connect(token, (error) => {
         if (error) {
-          toast.error("Error connecting to video session");
-        } else {
-          // Publish your stream AFTER connecting
-          if (publisherRef.current) {
-            sessionRef.current.publish(publisherRef.current, (error) => {
-              if (error) {
-                console.log("Error publishing stream:", error);
-                toast.error("Error publishing your stream");
-              } else {
-                console.log("Stream published successfully");
-              }
-            });
-          }
+          console.error("Error connecting to video session:", error);
+          setIsLoading(false);
+          toast.error(error.message || "Error connecting to video session");
         }
       });
     } catch (error) {
@@ -198,7 +188,7 @@ export default function VideoCall({ sessionId, token }) {
   return (
     <>
       <Script
-        src="https://unpkg.com/@vonage/client-sdk-video@latest/dist/js/opentok.js"
+        src="https://unpkg.com/@vonage/client-sdk-video@2.30.0/dist/js/opentok.min.js"
         onLoad={handleScriptLoad}
         onError={() => {
           toast.error("Failed to load video call script");

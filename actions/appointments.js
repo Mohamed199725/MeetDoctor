@@ -338,7 +338,22 @@ export async function generateVideoToken(formData) {
     };
   } catch (error) {
     console.error("Failed to generate video token:", error);
-    throw new Error("Failed to generate video token:" + error.message);
+    const message = error instanceof Error ? error.message : "";
+    const safeMessages = [
+      "User not found",
+      "Appointment ID is required",
+      "Appointment not found",
+      "You are not authorized to join this call",
+      "This appointment is not currently scheduled",
+      "The call will be available 30 minutes before the scheduled time",
+    ];
+
+    return {
+      success: false,
+      error: safeMessages.includes(message)
+        ? message
+        : "Unable to start the video consultation. Please try again later.",
+    };
   }
 }
 

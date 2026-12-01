@@ -153,13 +153,19 @@ export async function getDoctorEarnings() {
       },
     });
 
-    // Calculate this month's completed appointments
-    const currentMonth = new Date();
-    currentMonth.setDate(1);
-    currentMonth.setHours(0, 0, 0, 0);
-
-    const thisMonthAppointments = completedAppointments.filter(
-      (appointment) => new Date(appointment.createdAt) >= currentMonth
+    // Attribute earnings to when the consultation took place, not when it was booked.
+    const now = new Date();
+    const currentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfYear = new Date(now.getFullYear(), 0, 1);
+    const thisMonthAppointments = completedAppointments.filter((appointment) => {
+      const appointmentEndTime = new Date(appointment.endTime);
+      return appointmentEndTime >= currentMonth && appointmentEndTime <= now;
+    });
+    const yearToDateAppointments = completedAppointments.filter(
+      (appointment) => {
+        const appointmentEndTime = new Date(appointment.endTime);
+        return appointmentEndTime >= startOfYear && appointmentEndTime <= now;
+      }
     );
 
     // Use doctor's actual credits from the user model
@@ -171,9 +177,10 @@ export async function getDoctorEarnings() {
 
     // Simple average per month calculation
     const averageEarningsPerMonth =
-      totalEarnings > 0
-        ? totalEarnings / Math.max(1, new Date().getMonth() + 1)
-        : 0;
+      (yearToDateAppointments.length *
+        2 *
+        DOCTOR_EARNINGS_PER_CREDIT) /
+      (now.getMonth() + 1);
 
     // Get current credit balance for payout calculations
     const availableCredits = doctor.credits;
@@ -183,6 +190,7 @@ export async function getDoctorEarnings() {
       earnings: {
         totalEarnings,
         thisMonthEarnings,
+        thisMonthCompletedAppointments: thisMonthAppointments.length,
         completedAppointments: completedAppointments.length,
         averageEarningsPerMonth,
         availableCredits,
